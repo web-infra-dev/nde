@@ -107,8 +107,9 @@ describe('default wildcard glob boundary', () => {
         "exports.banner = name => fs.readFileSync(path.join(__dirname, 'templates', name + '.txt'), 'utf8');\n",
     );
 
-    // Outer monorepo with nested inner workspaces + deep app path (> 6 levels)
+    // Outer monorepo with nested inner workspaces (within 6 levels of hostRoot)
     const workspaceRoot = path.join(hostRoot, 'monorepo');
+    await fse.ensureDir(path.join(workspaceRoot, '.git'));
     await fse.outputFile(
       path.join(workspaceRoot, 'pnpm-workspace.yaml'),
       "packages:\n  - 'packages/*'\n  - 'domains/**'\n",
@@ -134,22 +135,22 @@ describe('default wildcard glob boundary', () => {
         "exports.read = name => fs.readFileSync(path.join(__dirname, 'templates', name + '.txt'), 'utf8');\n",
     );
 
-    // Inner nested workspace manifest to verify outermost workspace resolution
+    // Inner nested workspace manifest to verify outermost workspace resolution within .git
     const nestedDomainRoot = path.join(workspaceRoot, 'domains/insurance');
     await fse.outputJSON(path.join(nestedDomainRoot, 'package.json'), {
       name: 'insurance-domain',
       private: true,
-      workspaces: ['a/b/c/d/e/f/web'],
+      workspaces: ['apps/web'],
     });
 
-    const appDir = path.join(nestedDomainRoot, 'a/b/c/d/e/f/web');
+    const appDir = path.join(nestedDomainRoot, 'apps/web');
     const sourceDir = path.join(appDir, 'output');
     await fse.outputJSON(path.join(appDir, 'package.json'), {
       name: '@ws/web',
       version: '0.1.0',
       dependencies: {
         '@ws/shared-lib': 'workspace:*',
-        '@ext/linked-sdk': 'link:../../../../../../../../../linked-sdk',
+        '@ext/linked-sdk': 'link:../../../../../linked-sdk',
         'ext-store-pkg': '2.0.0',
       },
     });

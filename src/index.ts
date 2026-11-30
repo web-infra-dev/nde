@@ -16,7 +16,6 @@ import {
 	findEntryFiles,
 	findPackageParents,
 	isFile,
-	isInsideOrEqual,
 	isSubPath,
 	linkPackage,
 	readDirRecursive,
@@ -146,15 +145,11 @@ export const nodeDepEmit = async ({
 						? path.join(match[0], "package.json")
 						: await pkgUp({ cwd: path.dirname(filePath) });
 
-					const isWithinAllowedSearchRoot = (manifestPath: string) =>
-						isSubPath(dependencySearchRoot, manifestPath) ||
-						allowedRoots.some((root) => isInsideOrEqual(root, manifestPath));
-
 					// Keep searching for a parent package.json with a "name" field
 					// Some packages use subdirectory package.json files as directory entry points with no "name" field
 					while (
 						packageJsonPath &&
-						isWithinAllowedSearchRoot(packageJsonPath)
+						isSubPath(dependencySearchRoot, packageJsonPath)
 					) {
 						const packageJson: PackageJson =
 							await fse.readJSON(packageJsonPath);

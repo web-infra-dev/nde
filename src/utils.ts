@@ -1,11 +1,11 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { type NodeFileTraceOptions, nodeFileTrace } from "@vercel/nft";
 import createDebug from "debug";
 import fse from "fs-extra";
 import { parseNodeModulePath } from "mlly";
+import picomatch from "picomatch";
 import type { PackageJson } from "pkg-types";
 
 export const debug = createDebug("nde");
@@ -291,7 +291,6 @@ const writeCache = async (filePath: string, cacheMap: Map<string, unknown>) => {
 const WORKSPACE_MANIFEST_FILES = [
 	"pnpm-workspace.yaml",
 	"rush.json",
-	"eden.monorepo.json",
 	"lerna.json",
 ];
 
@@ -299,6 +298,8 @@ const NODE_MODULES_PACKAGE_PATH =
 	/(?:^|[\\/])node_modules[\\/](?:@[^\\/*?[]+[\\/])?[^\\/*?[]+/;
 
 const NODE_MODULES_SEGMENT = /(?:^|[\\/])node_modules(?:[\\/]|$)/;
+
+const isFilesystemRoot = (dir: string): boolean => path.dirname(dir) === dir;
 
 export const isInsideOrEqual = (dir: string, candidate: string): boolean => {
 	const relative = path.relative(dir, candidate);
@@ -339,12 +340,9 @@ export function findWorkspaceRoot(entryOrDir: string): string {
 	let gitRootDir: string | undefined;
 	let outermostWorkspaceDir: string | undefined;
 
-	for (let dir = current; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+	for (let dir = current; !isFilesystemRoot(dir); dir = path.dirname(dir)) {
 		if (!nearestPackageDir && fs.existsSync(path.join(dir, "package.json"))) {
 			nearestPackageDir = dir;
-		}
-		if (!gitRootDir && fs.existsSync(path.join(dir, ".git"))) {
-			gitRootDir = dir;
 		}
 		if (
 			WORKSPACE_MANIFEST_FILES.some((file) =>
@@ -354,9 +352,18 @@ export function findWorkspaceRoot(entryOrDir: string): string {
 		) {
 			outermostWorkspaceDir = dir;
 		}
+		if (fs.existsSync(path.join(dir, ".git"))) {
+			gitRootDir = dir;
+			break;
+		}
 	}
 
-	return outermostWorkspaceDir ?? gitRootDir ?? nearestPackageDir ?? current;
+	const candidate =
+		outermostWorkspaceDir ?? gitRootDir ?? nearestPackageDir ?? current;
+	if (isFilesystemRoot(candidate)) {
+		return nearestPackageDir ?? current;
+	}
+	return candidate;
 }
 
 function expandRealpath(dir: string): string[] {
@@ -499,10 +506,6 @@ function composeTraceIgnore(
 			path.resolve(resolvedBase || sourceDir, pattern),
 		),
 	);
-	const nftRequire = createRequire(import.meta.url);
-	const picomatch = createRequire(nftRequire.resolve("@vercel/nft"))(
-		"picomatch",
-	) as { isMatch: (str: string, patterns: string[]) => boolean };
 	return (tracedPath: string) =>
 		defaultIgnore(tracedPath) || picomatch.isMatch(tracedPath, resolvedIgnores);
 }

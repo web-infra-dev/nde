@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import fse from 'fs-extra'
 import {
@@ -7,6 +9,7 @@ import {
   readDirRecursive,
   isFile,
   findEntryFiles,
+  findWorkspaceRoot,
   isSubPath,
   isInsideOrEqual,
   createDefaultTraceIgnore,
@@ -139,6 +142,68 @@ describe('utils', () => {
       expect(isInsideOrEqual('/workspace', '/workspace')).toBe(true);
       expect(isInsideOrEqual('/workspace', '/workspace/packages/a')).toBe(true);
       expect(isInsideOrEqual('/workspace', '/workspace-other/a')).toBe(false);
+    });
+  });
+
+  describe('findWorkspaceRoot', () => {
+    it('stops at the nearest .git root even when an ancestor outside .git has a workspace marker', () => {
+      const tempRoot = fs.realpathSync(
+        fs.mkdtempSync(path.join(os.tmpdir(), 'nde-ws-git-bound-')),
+      );
+      try {
+        // Ancestor outside the git repository has a workspace marker
+        fs.writeFileSync(
+          path.join(tempRoot, 'pnpm-workspace.yaml'),
+          "packages:\n  - '*'\n",
+        );
+        const repoDir = path.join(tempRoot, 'repo');
+        const appDir = path.join(repoDir, 'packages/app');
+        fs.mkdirSync(path.join(repoDir, '.git'), { recursive: true });
+        fs.mkdirSync(appDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(appDir, 'package.json'),
+          JSON.stringify({ name: 'app' }),
+        );
+
+        expect(findWorkspaceRoot(appDir)).toBe(repoDir);
+      } finally {
+        fs.rmSync(tempRoot, { recursive: true, force: true });
+      }
+    });
+
+    it('returns the outermost workspace root inside the nearest .git boundary for nested workspaces', () => {
+      const tempRoot = fs.realpathSync(
+        fs.mkdtempSync(path.join(os.tmpdir(), 'nde-ws-nested-git-')),
+      );
+      try {
+        // Ancestor outside .git should be ignored
+        fs.writeFileSync(
+          path.join(tempRoot, 'pnpm-workspace.yaml'),
+          "packages:\n  - '*'\n",
+        );
+        const repoDir = path.join(tempRoot, 'repo');
+        const outerWsDir = path.join(repoDir, 'outer-ws');
+        const innerWsDir = path.join(outerWsDir, 'domains/inner-ws');
+        const appDir = path.join(innerWsDir, 'apps/web');
+        fs.mkdirSync(path.join(repoDir, '.git'), { recursive: true });
+        fs.mkdirSync(appDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(outerWsDir, 'pnpm-workspace.yaml'),
+          "packages:\n  - 'domains/**'\n",
+        );
+        fs.writeFileSync(
+          path.join(innerWsDir, 'package.json'),
+          JSON.stringify({ name: 'inner-ws', workspaces: ['apps/*'] }),
+        );
+        fs.writeFileSync(
+          path.join(appDir, 'package.json'),
+          JSON.stringify({ name: 'web' }),
+        );
+
+        expect(findWorkspaceRoot(appDir)).toBe(outerWsDir);
+      } finally {
+        fs.rmSync(tempRoot, { recursive: true, force: true });
+      }
     });
   });
 
