@@ -8,6 +8,7 @@
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "jsx": "preserve",
+    "module": "ESNext",
     "moduleResolution": "node",
     "target": "ESNext",
     "resolveJsonModule": true,

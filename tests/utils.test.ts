@@ -8,6 +8,8 @@ import {
   isFile,
   findEntryFiles,
   isSubPath,
+  isInsideOrEqual,
+  createDefaultTraceIgnore,
 } from '../src/utils';
 
 vi.mock('fs-extra', () => {
@@ -129,6 +131,31 @@ describe('utils', () => {
     it('should verify if a path is a subpath of another', () => {
       expect(isSubPath('/parent', '/parent/child')).toBe(true);
       expect(isSubPath('/parent', '/parent2/sibling')).toBe(false);
+    });
+  });
+
+  describe('isInsideOrEqual', () => {
+    it('matches the directory itself and descendants without matching sibling prefixes', () => {
+      expect(isInsideOrEqual('/workspace', '/workspace')).toBe(true);
+      expect(isInsideOrEqual('/workspace', '/workspace/packages/a')).toBe(true);
+      expect(isInsideOrEqual('/workspace', '/workspace-other/a')).toBe(false);
+    });
+  });
+
+  describe('createDefaultTraceIgnore', () => {
+    it('allows concrete files and scoped globs while ignoring host-wide wildcard globs', () => {
+      const ignore = createDefaultTraceIgnore(['/workspace/repo'], '/');
+      // Concrete resolved files are never blocked by the wildcard boundary
+      expect(ignore('outside/linked-pkg/index.js')).toBe(false);
+      // Workspace globs and external pnpm store node_modules globs are allowed
+      expect(ignore('workspace/repo/packages/shared/templates/**/*')).toBe(false);
+      expect(
+        ignore('home/dev/.local/share/pnpm/store/.pnpm/pkg@1.0.0/node_modules/pkg/assets/**/*'),
+      ).toBe(false);
+      // Host root and sibling directory globs are ignored
+      expect(ignore('**/*')).toBe(true);
+      expect(ignore('root/**/*')).toBe(true);
+      expect(ignore('workspace/other-repo/**/*')).toBe(true);
     });
   });
 });
