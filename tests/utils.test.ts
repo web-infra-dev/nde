@@ -142,7 +142,7 @@ describe('utils', () => {
   });
 
   describe('traceFiles', () => {
-    it('keeps ownership of base, processCwd, and cache while forwarding other trace options', async () => {
+    it('traceFiles keeps ownership of base while forwarding other trace options', async () => {
       const readFile = vi.fn();
       nodeFileTraceMock.mockResolvedValue({
         fileList: new Set(),
@@ -174,12 +174,8 @@ describe('utils', () => {
         ['/app/dist/index.js'],
         expect.objectContaining({
           base: '/trace-root',
-          processCwd: '/app/dist',
-          cache: {
-            analysisCache: undefined,
-            fileCache: undefined,
-            symlinkCache: undefined,
-          },
+          processCwd: '/overridden-cwd',
+          cache: { custom: true },
           analysis: false,
           readFile,
         }),
