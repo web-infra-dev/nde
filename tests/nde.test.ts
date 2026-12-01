@@ -1,5 +1,6 @@
 
 import { expect, describe, it, afterEach } from 'vitest'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import fse from 'fs-extra'
 import { nodeDepEmit } from '../src';
@@ -25,6 +26,41 @@ describe('handle dependencies', () => {
     expect(pkgJson).toMatchSnapshot();
   })
 })
+
+it.each(['absolute', 'relative'])('emits dependencies when the trace base is %s', async (kind) => {
+  const workspace = await fse.realpath(
+    await fse.mkdtemp(path.join(tmpdir(), 'ndepe-trace-base-')),
+  );
+  try {
+    const appDir = path.join(workspace, 'apps/web');
+    const sourceDir = path.join(appDir, 'output');
+    const dependency = path.join(workspace, 'node_modules/test-dependency');
+    const dependencyCode = 'module.exports = 42;';
+    await fse.outputJSON(path.join(appDir, 'package.json'), {
+      name: 'web',
+      dependencies: { 'test-dependency': '1.0.0' },
+    });
+    await fse.outputJSON(path.join(dependency, 'package.json'), {
+      name: 'test-dependency',
+      version: '1.0.0',
+      main: 'index.js',
+    });
+    await fse.outputFile(path.join(dependency, 'index.js'), dependencyCode);
+    await fse.outputFile(
+      path.join(sourceDir, 'index.js'),
+      "module.exports = require('test-dependency');",
+    );
+
+    const base = kind === 'absolute' ? workspace : path.relative(process.cwd(), workspace);
+    await nodeDepEmit({ appDir, sourceDir, traceOptions: { base } });
+
+    expect(
+      await fse.readFile(path.join(sourceDir, 'node_modules/test-dependency/index.js'), 'utf8'),
+    ).toBe(dependencyCode);
+  } finally {
+    await fse.remove(workspace);
+  }
+});
 
 describe('handle workspace packages with directory entry points', () => {
   const project2Dir = path.join(__dirname, 'fixtures/project2');

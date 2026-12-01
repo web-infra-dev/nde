@@ -311,10 +311,10 @@ export const traceFiles = async ({
 	};
 
 	const res = await nodeFileTrace(entryFiles, {
-		base,
 		processCwd: sourceDir,
 		cache,
 		...traceOptions,
+		base,
 	});
 
 	if (analysisCache || fileCache || symlinkCache) {
