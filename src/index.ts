@@ -102,18 +102,21 @@ export const nodeDepEmit = async ({
 	 */
 	traceRoot?: string;
 	/**
-	 * Options forwarded to nodeFileTrace. base is managed by ndepe and cannot
-	 * be overridden here.
+	 * Options forwarded to nodeFileTrace. `base` is kept for backward
+	 * compatibility and is used as the trace root when traceRoot is not set.
 	 */
-	traceOptions?: Omit<NodeFileTraceOptions, "base">;
+	traceOptions?: NodeFileTraceOptions;
 }) => {
+	const configuredTraceRoot = traceRoot ?? traceOptions?.base;
 	const traceBoundary =
-		traceRoot === undefined ? "/" : path.resolve(appDir, traceRoot);
+		configuredTraceRoot === undefined
+			? "/"
+			: path.resolve(appDir, configuredTraceRoot);
 
 	let base = traceBoundary;
 	let tracingAppDir = appDir;
 	let tracingSourceDir = sourceDir;
-	if (traceRoot !== undefined) {
+	if (configuredTraceRoot !== undefined) {
 		base = await fse.realpath(traceBoundary);
 		[tracingAppDir, tracingSourceDir] = await Promise.all(
 			[appDir, sourceDir].map((filePath) =>
@@ -131,7 +134,7 @@ export const nodeDepEmit = async ({
 	const entryFiles = await findEntryFiles(sourceDir, entryFilter);
 	const allEntryFiles = entryFiles.concat(includeEntries || []);
 	let tracingEntryFiles = allEntryFiles;
-	if (traceRoot !== undefined) {
+	if (configuredTraceRoot !== undefined) {
 		tracingEntryFiles = await Promise.all(
 			allEntryFiles.map((entryFile) =>
 				resolveTracingPath(entryFile, traceBoundary, base),

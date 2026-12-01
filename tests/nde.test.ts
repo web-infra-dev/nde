@@ -143,3 +143,50 @@ describe('trace root', () => {
   });
 
 });
+
+describe('traceOptions.base compatibility', () => {
+  it('nodeDepEmit uses traceOptions.base as the trace root when traceRoot is not set', async () => {
+    const hostRoot = await fse.realpath(
+      await fse.mkdtemp(path.join(os.tmpdir(), 'nde-legacy-base-')),
+    );
+    try {
+      const outsideDir = path.join(hostRoot, 'host-logs');
+      await fse.outputFile(path.join(outsideDir, 'app.log'), 'host');
+      const workspaceRoot = path.join(hostRoot, 'repo');
+      const appDir = path.join(workspaceRoot, 'apps/web');
+      const sourceDir = path.join(appDir, 'output');
+      const depDir = path.join(appDir, 'node_modules/dep');
+      await fse.outputJSON(path.join(depDir, 'package.json'), {
+        name: 'dep',
+        version: '1.0.0',
+        main: 'index.js',
+      });
+      await fse.outputFile(path.join(depDir, 'index.js'), 'module.exports = 1;\n');
+      await fse.outputFile(
+        path.join(sourceDir, 'index.js'),
+        "const fs = require('node:fs');\n" +
+          "const path = require('node:path');\n" +
+          "require('dep');\n" +
+          `exports.read = name => fs.readFileSync(path.join(${JSON.stringify(outsideDir)}, name));\n`,
+      );
+
+      let traced: string[] = [];
+      await nodeDepEmit({
+        appDir,
+        sourceDir,
+        traceOptions: { base: workspaceRoot },
+        traceFiles: async args => {
+          const result = await defaultTraceFiles(args);
+          traced = [...result.fileList].map(file => path.resolve(args.base ?? '/', file));
+          return result;
+        },
+      });
+
+      expect(traced).not.toContain(path.join(outsideDir, 'app.log'));
+      const pkgJson = await fse.readJSON(path.join(sourceDir, 'package.json'));
+      expect(pkgJson.dependencies).toEqual({ dep: '1.0.0' });
+    } finally {
+      await fse.remove(hostRoot);
+    }
+  });
+});

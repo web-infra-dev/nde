@@ -38,6 +38,6 @@ candidate. Configured roots are canonicalized before tracing. An empty string
 resolves to `appDir`, and omitting `traceRoot` keeps the existing `/` default.
 
 The root must contain the application output and all runtime workspace packages
-and dependencies. It is an analysis boundary, not a security sandbox. Ndepe
-manages `traceOptions.base`; other nft options and filesystem hooks are
-forwarded.
+and dependencies. It is an analysis boundary, not a security sandbox. `traceOptions.base`
+is still accepted and used as the trace root when `traceRoot` is not set; other
+nft options and filesystem hooks are forwarded.

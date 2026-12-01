@@ -297,7 +297,7 @@ export const traceFiles = async ({
 	sourceDir: string;
 	base?: string;
 	cacheOptions: CacheOptions;
-	traceOptions?: Omit<NodeFileTraceOptions, "base">;
+	traceOptions?: NodeFileTraceOptions;
 }) => {
 	const { cacheDir, fileCache, analysisCache, symlinkCache } = cacheOptions;
 	const analysisCacheFile = path.join(cacheDir, "analysis-cache.json");
