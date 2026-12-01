@@ -28,32 +28,6 @@ export type { NodeFileTraceOptions } from "@vercel/nft";
 export type { TransformPackageJsonHook } from "./utils";
 export { nodeFileTrace } from "@vercel/nft";
 
-const isPathInsideOrEqual = (parentPath: string, childPath: string) => {
-	const relativePath = path.relative(parentPath, childPath);
-	return (
-		relativePath === "" ||
-		(!path.isAbsolute(relativePath) &&
-			relativePath !== ".." &&
-			!relativePath.startsWith(`..${path.sep}`))
-	);
-};
-
-const resolveTracingPath = async (
-	filePath: string,
-	traceBoundary: string,
-	base: string,
-) => {
-	const resolvedPath = path.resolve(filePath);
-	return fse.realpath(resolvedPath).catch((error) => {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-			throw error;
-		}
-		return isPathInsideOrEqual(traceBoundary, resolvedPath)
-			? path.resolve(base, path.relative(traceBoundary, resolvedPath))
-			: resolvedPath;
-	});
-};
-
 export const nodeDepEmit = async ({
 	appDir,
 	sourceDir,
@@ -69,7 +43,6 @@ export const nodeDepEmit = async ({
 		fileCache: false,
 		symlinkCache: false,
 	},
-	traceRoot,
 	traceOptions,
 }: {
 	/**
@@ -96,67 +69,15 @@ export const nodeDepEmit = async ({
 	transformPackageJson?: TransformPackageJsonHook;
 	copyWholePackage?: (pkgName: string, pkgJSON: PackageJson) => boolean;
 	cacheOptions?: CacheOptions;
-	/**
-	 * Boundary used by node file tracing. Relative paths are resolved from appDir.
-	 * Defaults to the filesystem root for backward compatibility.
-	 */
-	traceRoot?: string;
-	/**
-	 * Options forwarded to nodeFileTrace. `base` is kept for backward
-	 * compatibility and is used as the trace root when traceRoot is not set.
-	 */
 	traceOptions?: NodeFileTraceOptions;
 }) => {
-	const configuredTraceRoot = traceRoot ?? traceOptions?.base;
-	const traceBoundary =
-		configuredTraceRoot === undefined
-			? "/"
-			: path.resolve(appDir, configuredTraceRoot);
-
-	let base = traceBoundary;
-	let tracingAppDir = appDir;
-	let tracingSourceDir = sourceDir;
-	if (configuredTraceRoot !== undefined) {
-		base = await fse.realpath(traceBoundary);
-		[tracingAppDir, tracingSourceDir] = await Promise.all(
-			[appDir, sourceDir].map((filePath) =>
-				resolveTracingPath(filePath, traceBoundary, base),
-			),
-		);
-
-		if (!isPathInsideOrEqual(base, tracingSourceDir)) {
-			throw new Error(
-				`The trace root "${traceBoundary}" must contain sourceDir "${path.resolve(sourceDir)}".`,
-			);
-		}
-	}
-
+	const base = path.resolve(traceOptions?.base ?? "/");
 	const entryFiles = await findEntryFiles(sourceDir, entryFilter);
-	const allEntryFiles = entryFiles.concat(includeEntries || []);
-	let tracingEntryFiles = allEntryFiles;
-	if (configuredTraceRoot !== undefined) {
-		tracingEntryFiles = await Promise.all(
-			allEntryFiles.map((entryFile) =>
-				resolveTracingPath(entryFile, traceBoundary, base),
-			),
-		);
-
-		const outsideEntryFiles = tracingEntryFiles.filter(
-			(entryFile) => !isPathInsideOrEqual(base, entryFile),
-		);
-		if (outsideEntryFiles.length > 0) {
-			throw new Error(
-				`The trace root "${traceBoundary}" must contain every entry file. Outside entries:\n${outsideEntryFiles
-					.map((entryFile) => `- "${entryFile}"`)
-					.join("\n")}`,
-			);
-		}
-	}
 
 	debug("trace files start");
 	const fileTrace = await traceFiles({
-		entryFiles: tracingEntryFiles,
-		sourceDir: tracingSourceDir,
+		entryFiles: entryFiles.concat(includeEntries || []),
+		sourceDir,
 		cacheOptions: {
 			...cacheOptions,
 			cacheDir: path.resolve(appDir, cacheOptions.cacheDir),
@@ -165,12 +86,9 @@ export const nodeDepEmit = async ({
 		traceOptions,
 	});
 	debug("trace files end");
-	const currentProjectModules = path.join(tracingAppDir, "node_modules");
+	const currentProjectModules = path.join(appDir, "node_modules");
 	// Because vercel/nft may find inaccurately, we limit the range of query of dependencies
-	const dependencySearchRoot = path.resolve(
-		tracingAppDir,
-		"../../../../../../",
-	);
+	const dependencySearchRoot = path.resolve(appDir, "../../../../../../");
 
 	const packageJsonCache = new Map<string, PackageJson>();
 
@@ -183,8 +101,8 @@ export const nodeDepEmit = async ({
 				const filePath = await resolveTracedPath(base, _path);
 
 				if (
-					isSubPath(tracingSourceDir, filePath) ||
-					(isSubPath(tracingAppDir, filePath) &&
+					isSubPath(sourceDir, filePath) ||
+					(isSubPath(appDir, filePath) &&
 						!isSubPath(currentProjectModules, filePath))
 				) {
 					return;
@@ -253,7 +171,7 @@ export const nodeDepEmit = async ({
 					parents,
 					isDirectDep: parents.some((parent) => {
 						return (
-							isSubPath(tracingAppDir, parent) &&
+							isSubPath(appDir, parent) &&
 							!isSubPath(currentProjectModules, parent)
 						);
 					}),

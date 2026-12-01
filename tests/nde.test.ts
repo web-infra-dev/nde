@@ -74,7 +74,7 @@ describe('handle workspace packages with directory entry points', () => {
   })
 })
 
-describe('trace root', () => {
+describe('traceOptions.base', () => {
   it('supports default, empty, relative, and absolute trace roots', async () => {
     await withTempDir(async tempDir => {
       const appDir = path.join(tempDir, 'app');
@@ -85,11 +85,11 @@ describe('trace root', () => {
         'module.exports = 1;',
       );
 
-      for (const traceRoot of [undefined, '', tempDir]) {
+      for (const base of [undefined, '', '.', tempDir]) {
         await nodeDepEmit({
           appDir,
           sourceDir,
-          traceRoot,
+          traceOptions: { base },
           traceFiles: async options => {
             tracedBases.push(options.base || '');
             return emptyTraceResult;
@@ -97,7 +97,7 @@ describe('trace root', () => {
         });
       }
 
-      expect(tracedBases).toEqual(['/', appDir, tempDir]);
+      expect(tracedBases).toEqual([path.resolve('/'), process.cwd(), process.cwd(), tempDir]);
     });
   });
 
@@ -125,7 +125,7 @@ describe('trace root', () => {
       await nodeDepEmit({
         appDir,
         sourceDir,
-        traceRoot: '../..',
+        traceOptions: { base: path.relative(process.cwd(), traceRoot) },
         traceFiles: async options => {
           tracedBase = options.base;
           return defaultTraceFiles(options);
@@ -142,10 +142,38 @@ describe('trace root', () => {
     });
   });
 
+  it('recomputes wildcard dependencies when the tracing base expands', async () => {
+    await withTempDir(async workspace => {
+      const appDir = path.join(workspace, 'apps/web');
+      const depDir = path.join(appDir, 'node_modules/dep');
+      const assetsDir = path.join(workspace, 'packages/assets');
+      await fse.outputJSON(path.join(depDir, 'package.json'), { name: 'dep', version: '1.0.0' });
+      await fse.outputFile(path.join(depDir, 'index.js'),
+        "exports.load = name => require('../../../../packages/assets/' + name + '.js');");
+      await fse.outputJSON(path.join(assetsDir, 'package.json'), { name: 'assets', version: '1.0.0' });
+      await fse.outputFile(path.join(assetsDir, 'data.js'), 'module.exports = 1;');
+
+      const build = async (base: string, output: string) => {
+        const sourceDir = path.join(appDir, output);
+        await fse.outputFile(path.join(sourceDir, 'index.js'), "require('dep');");
+        await nodeDepEmit({
+          appDir,
+          sourceDir,
+          traceOptions: { base },
+          cacheOptions: { cacheDir: '.cache', analysisCache: true, fileCache: false, symlinkCache: false },
+        });
+        return fse.pathExists(path.join(sourceDir, 'node_modules/assets/data.js'));
+      };
+
+      expect(await build(appDir, 'narrow')).toBe(false);
+      expect(await build(workspace, 'wide')).toBe(true);
+    });
+  });
+
 });
 
 describe('traceOptions.base compatibility', () => {
-  it('nodeDepEmit uses traceOptions.base as the trace root when traceRoot is not set', async () => {
+  it('limits tracing to the configured base', async () => {
     const hostRoot = await fse.realpath(
       await fse.mkdtemp(path.join(os.tmpdir(), 'nde-legacy-base-')),
     );

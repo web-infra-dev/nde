@@ -21,23 +21,20 @@ nodeDepEmit({
 
 ```
 
-### Trace root
+### Dependency tracing
 
-Use `traceRoot` to set the `@vercel/nft` dependency tracing boundary:
+Set `traceOptions.base` to the directory containing the application and its
+runtime dependencies. For example, when running from a monorepo root:
 
 ```js
-nodeDepEmit({
-  appDir: appDirectory,
-  sourceDir: sourceDirectory,
-  traceRoot: '../..',
+import { nodeDepEmit } from 'ndepe'
+
+await nodeDepEmit({
+  appDir: 'apps/web',
+  sourceDir: 'apps/web/dist',
+  traceOptions: { base: '.' },
 })
 ```
 
-Relative paths are resolved from `appDir`; absolute paths are used as the root
-candidate. Configured roots are canonicalized before tracing. An empty string
-resolves to `appDir`, and omitting `traceRoot` keeps the existing `/` default.
-
-The root must contain the application output and all runtime workspace packages
-and dependencies. It is an analysis boundary, not a security sandbox. `traceOptions.base`
-is still accepted and used as the trace root when `traceRoot` is not set; other
-nft options and filesystem hooks are forwarded.
+Relative values resolve from the current working directory. Omitting
+`traceOptions.base` keeps the default of `/`.

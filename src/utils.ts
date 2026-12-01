@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { type NodeFileTraceOptions, nodeFileTrace } from "@vercel/nft";
@@ -300,7 +301,11 @@ export const traceFiles = async ({
 	traceOptions?: NodeFileTraceOptions;
 }) => {
 	const { cacheDir, fileCache, analysisCache, symlinkCache } = cacheOptions;
-	const analysisCacheFile = path.join(cacheDir, "analysis-cache.json");
+	// Glob analysis depends on the tracing boundary.
+	const analysisCacheFile = path.join(
+		cacheDir,
+		`analysis-cache-${createHash("sha256").update(base).digest("hex")}.json`,
+	);
 	const fileCacheFile = path.join(cacheDir, "file-cache.json");
 	const symlinkCacheFile = path.join(cacheDir, "symlink-cache.json");
 
@@ -320,13 +325,13 @@ export const traceFiles = async ({
 	if (analysisCache || fileCache || symlinkCache) {
 		await fse.ensureDir(cacheDir);
 		if (cache.analysisCache && analysisCache) {
-			writeCache(analysisCacheFile, cache.analysisCache);
+			await writeCache(analysisCacheFile, cache.analysisCache);
 		}
 		if (cache.fileCache && fileCache) {
-			writeCache(fileCacheFile, cache.fileCache);
+			await writeCache(fileCacheFile, cache.fileCache);
 		}
 		if (cache.symlinkCache && symlinkCache) {
-			writeCache(symlinkCacheFile, cache.symlinkCache);
+			await writeCache(symlinkCacheFile, cache.symlinkCache);
 		}
 	}
 

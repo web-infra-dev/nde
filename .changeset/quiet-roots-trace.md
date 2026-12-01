@@ -2,6 +2,5 @@
 'ndepe': patch
 ---
 
-Add a configurable, canonical dependency trace root and keep nft tracing and
-path restoration aligned to the same boundary.
-`traceOptions.base` can no longer override the ndepe-managed trace root.
+Use `traceOptions.base` when resolving traced files for deployment and keep the
+persisted analysis cache separate for each tracing base.
