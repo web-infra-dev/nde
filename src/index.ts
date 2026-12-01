@@ -71,7 +71,7 @@ export const nodeDepEmit = async ({
 	cacheOptions?: CacheOptions;
 	traceOptions?: NodeFileTraceOptions;
 }) => {
-	const base = "/";
+	const base = path.resolve(traceOptions?.base ?? "/");
 	const entryFiles = await findEntryFiles(sourceDir, entryFilter);
 
 	debug("trace files start");

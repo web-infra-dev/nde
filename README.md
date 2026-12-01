@@ -21,3 +21,20 @@ nodeDepEmit({
 
 ```
 
+### Dependency tracing
+
+Set `traceOptions.base` to the directory containing the application and its
+runtime dependencies. For example, when running from a monorepo root:
+
+```js
+import { nodeDepEmit } from 'ndepe'
+
+await nodeDepEmit({
+  appDir: 'apps/web',
+  sourceDir: 'apps/web/dist',
+  traceOptions: { base: '.' },
+})
+```
+
+Relative values resolve from the current working directory. Omitting
+`traceOptions.base` keeps the default of `/`.
